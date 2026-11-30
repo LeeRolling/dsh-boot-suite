@@ -1,3 +1,9 @@
+## [2.16.18] — 2026-11-30
+
+- 修复：与 dsh-any-background 0.5.1 同开时启动卡死。根因是主题观察者监听 html/body 的任意属性：第三方插件每次写 :root 的 style 都会触发 syncCaptionProbe 往 head 塞一个空 style；any-background 的全局 head 观察者又把这次 childList 变成一次全量 pass，继续写 :root，形成每秒数百次的死循环。现在只在主题真正变化时重测窗口按钮色，观察范围收窄到 class / data-ds-theme-source / data-ds-dark-theme。
+- 回归：smoke-wallpaper-apply 新增 E2，断言「非主题属性变化不创建 style、不调 caption sync」，同时断言主题切换仍会触发一次。
+- 版本 2.16.18，构建号 cw-84。
+
 ## [2.16.17] — 2026-11-28
 
 - 修复：黑幕层在淡出到透明后仍会接收鼠标，可能压住「授予访问权限 / 确认身份」按钮；.dsu-black 改为 pointer-events:none，黑幕只负责遮画面，不参与交互。

@@ -366,6 +366,31 @@ fireMutation()
 ok(htmlThemes().includes('dsh-cw-light'), '切回浅色 → class 变回 dsh-cw-light', htmlThemes().join(','))
 ok(byId('dsh-cw-bg') === bgE && byId('dsh-cw-banner') === bannerE, '★ 切回浅色也不重挂')
 
+/* ═══ E2. 非主题属性变化不写 head（v2.16.18 与 any-background 同开卡死回归）═══ */
+console.log('\n=== E2. 非主题属性变化：不创建 style / 不调 caption sync ===')
+let syncCalls = 0
+const realSync = sandbox.window.__DSH_CW_SYNC_CAPTION__
+sandbox.window.__DSH_CW_SYNC_CAPTION__ = () => { syncCalls++ }
+const styleCountE2 = createdCount.style || 0
+const headCountE2 = head.children.length
+
+/* any-background 等插件每次 pass 都会写 :root 的 style；旧代码把这种变化
+   当成主题切换 → 往 head 塞 style → 对方再全量 pass → 死循环。 */
+html.attributes = [{ name: 'style', value: '--any-bg-probe: 1' }]
+fireMutation()
+fireMutation()
+ok(syncCalls === 0, '★ 非主题属性变化不调 caption sync', 'calls=' + syncCalls)
+ok((createdCount.style || 0) === styleCountE2, '★ 非主题属性变化不创建 <style>',
+  'style=' + (createdCount.style || 0) + ' / before=' + styleCountE2)
+ok(head.children.length === headCountE2, '★ head 子节点数不变',
+  head.children.length + ' / before=' + headCountE2)
+
+/* 但主题真的变化时，caption sync 必须照常触发一次（不能修过头）。 */
+html.attributes = [{ name: 'data-ds-dark-theme', value: '' }]
+fireMutation()
+ok(syncCalls === 1, '★ 主题切换仍触发一次 caption sync', 'calls=' + syncCalls)
+sandbox.window.__DSH_CW_SYNC_CAPTION__ = realSync
+
 /* ═══ F. buildCss ═══ */
 console.log('\n=== F. buildCss：新选择器、花括号平衡、全程没有 video ===')
 const base = {
