@@ -268,6 +268,11 @@
   z-index: 60;
   pointer-events: none;
 }
+/* 暗色主题：过曝洗白改成"从深灰里浮出"，白闪压成冷光低亮度 —— 全程不出现整屏白。
+   灰值 #2b2b30 比底板 #0b0b0c 亮两档，暗场里仍看得出"曝光在变"，
+   但不会像 #8b8a88 那样在暗底上闪成一块亮斑。 */
+.dsu-dark .dsu-wash { background: #2b2b30; }
+.dsu-dark .dsu-flash { background: #dbe3ee; }
 
 /* ── 品牌块（左上角）──────────────────────────────────────────────────── */
 /* 黑幕结束后统一"滑到位"：左侧文字从 -22px 滑入，右侧元素从 +18px 滑入，
@@ -476,6 +481,11 @@
 .dsu-reticle .dsu-ring-b { fill: none; stroke: var(--dsu-box-ink); stroke-width: 2.2; opacity: 0.95; }
 .dsu-reticle .dsu-dot-a { fill: var(--dsu-ink); }
 .dsu-reticle .dsu-dot-b { fill: var(--dsu-box-ink); }
+/* 暗色主题：准星第二环 / 第二点原本取 --dsu-box-ink（浅色版是白，暗色版翻转成 #0b0b0c），
+   落在暗底上等于消失。这两处不跟 --dsu-box-ink 走 —— 方块与按钮要的是"翻转反差"，
+   准星要的是"在底板上看得见"，所以单独给一档半透明亮色。 */
+.dsu-dark .dsu-reticle .dsu-ring-b { stroke: rgba(242, 241, 238, 0.34); }
+.dsu-dark .dsu-reticle .dsu-dot-b { fill: rgba(242, 241, 238, 0.55); }
 .dsu-reticle .dsu-dot-o { fill: var(--dsu-accent); }
 .dsu-reticle .dsu-bracket {
   fill: none;
@@ -755,6 +765,18 @@
   );
 }
 .dsu-bloom.dsu-go { animation: dsu-bloom 1250ms cubic-bezier(0.22, 0.68, 0.2, 1) forwards; }
+/* 暗色主题：光爆峰值从 99% 压到 26%，色相由纯白挪到冷白（#e4eaf4）。
+   暗场里它仍是一朵"亮起来"的光，但不会把整屏洗白 —— 与 DSH 黑色主题同调。 */
+.dsu-dark .dsu-bloom {
+  background: radial-gradient(
+    circle,
+    rgba(228, 234, 244, 0.26) 0%,
+    rgba(228, 234, 244, 0.22) 22%,
+    rgba(228, 234, 244, 0.13) 44%,
+    rgba(228, 234, 244, 0.04) 62%,
+    rgba(228, 234, 244, 0) 78%
+  );
+}
 @keyframes dsu-bloom {
   0% { opacity: 0; transform: scale(0.08); }
   20% { opacity: 1; transform: scale(0.42); }
@@ -784,6 +806,17 @@
   );
 }
 .dsu-streak.dsu-go { animation: dsu-streak 1000ms cubic-bezier(0.2, 0.78, 0.2, 1) forwards; }
+/* 暗色主题：光条同样压到 28% 峰值，保留"横着抽出一道亮线"的动作，不刺眼 */
+.dsu-dark .dsu-streak {
+  background: linear-gradient(
+    90deg,
+    rgba(228, 234, 244, 0) 0%,
+    rgba(228, 234, 244, 0.14) 34%,
+    rgba(228, 234, 244, 0.28) 50%,
+    rgba(228, 234, 244, 0.14) 66%,
+    rgba(228, 234, 244, 0) 100%
+  );
+}
 @keyframes dsu-streak {
   0% { opacity: 0; width: 0; height: 1px; }
   26% { opacity: 1; width: 62vw; height: 3px; }
@@ -1455,6 +1488,9 @@
 
 /* ── flash：白屏快进快出，峰值正好落在换场点 ────────────────────────────── */
 .dsu-trans-flash .dsu-trans-fill { background: #fff; }
+/* 暗色主题：整屏纯白在暗场里是一记硬闪，换成冷白 #c8d2e0 —— 仍是"亮一下"，
+   但不会把已经暗下来的屏幕整块洗白。 */
+.dsu-trans-overlay[data-theme="dark"].dsu-trans-flash .dsu-trans-fill { background: #c8d2e0; }
 .dsu-trans-flash[data-phase="cover"] .dsu-trans-fill {
   animation-name: dsu-trans-flash-in;
   animation-timing-function: cubic-bezier(.1, .85, .2, 1);
