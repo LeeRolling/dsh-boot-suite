@@ -236,6 +236,32 @@ check('★★ 正常时间线路径全程没有 dsu-out-content（两幕独立�
 check('转场引擎收尾后覆盖层无残留（overlays 归零）', state().overlays === 0, String(state().overlays))
 
 /* 反向验证：默认 transitionOut=dissolve 时同样没有内嵌淡出（旧行为里这也是走 220ms 尾巴的路径） */
+/* ── v2.16.19 回归：切走窗口/后台时 rAF 被节流，恢复后按真实墙钟一次补齐片尾 ──
+   旧实现把每帧的 now-last 截成最多 120ms；窗口切走再回来后，时间线只能
+   一帧一帧补后台丢掉的时间，第二幕停在最后、要再等一会才进聊天。 */
+{
+  const page4 = boot({ transitionIn: 'none', transitionJoin: 'none', transitionOut: 'flash', transitionMs: 600 }, tlTpl)
+  check('切窗回归：时间线模板初始化不抛异常', page4.thrown === null, page4.thrown && page4.thrown.message)
+  await flush(); await flush()
+  let t4 = 0
+  for (let i = 0; i < 30; i++) {
+    t4 += 16
+    const cbs = page4.rafQueue.splice(0, page4.rafQueue.length)
+    cbs.forEach((fn) => fn(t4))
+  }
+  await flush()
+  check('切窗回归：切走前仍在片尾之前', (page4.windowStub.__DSH_TRANSITION_STATE__ || {}).overlays === 0,
+    String((page4.windowStub.__DSH_TRANSITION_STATE__ || {}).overlays))
+  /* 模拟窗口在后台待了 3 秒：浏览器不跑 rAF，恢复后的下一帧时间戳直接跳 3000ms */
+  t4 += 3000
+  page4.rafQueue.splice(0, page4.rafQueue.length).forEach((fn) => fn(t4))
+  await flush(); await flush(); await flush()
+  const st4 = page4.windowStub.__DSH_TRANSITION_STATE__ || {}
+  check('★ 切窗数秒后恢复的第一帧直接追到片尾（不再每帧最多补 120ms）',
+    st4.lastType === 'flash', JSON.stringify({ lastType: st4.lastType, overlays: st4.overlays }))
+}
+
+/* 反向验证：默认 transitionOut=dissolve 时同样没有内嵌淡出（旧行为里这也是走 220ms 尾巴的路径） */
 {
   const page2 = boot({ transitionIn: 'none', transitionJoin: 'none', transitionOut: 'dissolve' }, tlTpl)
   check('默认 dissolve 退场：时间线模板初始化不抛异常', page2.thrown === null, page2.thrown && page2.thrown.message)
