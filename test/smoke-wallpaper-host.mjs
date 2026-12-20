@@ -597,6 +597,44 @@ try {
   const allowedRes = await callJson('exact /chat-wallpaper/config', 'GET', undefined, '/chat-wallpaper/config')
   check('栅栏放行普通请求', allowedRes.res.statusCode === 200, String(allowedRes.res.statusCode))
 
+  /* ── [14] v2.16.20 (#15)：随机轮换 0 分钟 = 每次启动随机 ─────────────── */
+  console.log('\n[14] 随机轮换 0 分钟：启动时重新掷一次并避开上一段')
+  const randA = path.join(loopsDir, 'rand-a.mp4')
+  const randB = path.join(loopsDir, 'rand-b.mp4')
+  fs.writeFileSync(randA, Buffer.alloc(2048, 1))
+  fs.writeFileSync(randB, Buffer.alloc(2048, 2))
+  r = await callJson('exact /chat-wallpaper/videos')
+  const randIds = (r.json.items || []).filter((it) => /rand-[ab]\.mp4$/.test(it.id)).map((it) => it.id)
+  check('前置：随机测试的两段视频都扫到了', randIds.length === 2, JSON.stringify(randIds))
+  const randId1 = randIds[0]
+  const randId2 = randIds[1]
+  r = await postJson('exact /chat-wallpaper/set', { bgMode: 'video', videoMode: 'shuffle', videoId: randId1, videoShuffleMinutes: 0 })
+  check('前置：0 分钟 + 随机轮换 + 当前选中第一段', r.json.applied.videoId === randId1 && r.json.applied.videoShuffleMinutes === 0, JSON.stringify(r.json.applied))
+  const wp = await import(new URL('../lib/host-wallpaper.js', import.meta.url))
+  check('测试钩子 __randomizeShuffleOnBoot 已导出', typeof wp.__randomizeShuffleOnBoot === 'function')
+  const rolled1 = wp.__randomizeShuffleOnBoot()
+  r = await callJson('exact /chat-wallpaper/config')
+  check('★ 0 分钟启动随机：重新掷一次，且避开上次那一段',
+    rolled1 === true && r.json.config.videoId === randId2 && r.json.video.current && r.json.video.current.id === randId2,
+    JSON.stringify({ rolled1, videoId: r.json.config.videoId, current: r.json.video.current && r.json.video.current.id }))
+  const rolled2 = wp.__randomizeShuffleOnBoot()
+  r = await callJson('exact /chat-wallpaper/config')
+  check('★ 再次启动（模拟下次开机）：两段之间轮换，不连续重复',
+    rolled2 === true && r.json.config.videoId === randId1 && r.json.video.current && r.json.video.current.id === randId1,
+    JSON.stringify({ rolled2, videoId: r.json.config.videoId }))
+  r = await postJson('exact /chat-wallpaper/set', { videoShuffleMinutes: 5 })
+  const fixedBefore = r.json.config.videoId
+  const rolled3 = wp.__randomizeShuffleOnBoot()
+  r = await callJson('exact /chat-wallpaper/config')
+  check('★ 间隔 > 0 时启动不随机（交给客户端定时器轮换）',
+    rolled3 === false && r.json.config.videoId === fixedBefore && r.json.video.current && r.json.video.current.id === fixedBefore,
+    JSON.stringify({ rolled3, before: fixedBefore, after: r.json.config.videoId }))
+  r = await postJson('exact /chat-wallpaper/set', { videoShuffleMinutes: 0, videoMode: 'single' })
+  const rolled4 = wp.__randomizeShuffleOnBoot()
+  r = await callJson('exact /chat-wallpaper/config')
+  check('★ 非随机轮换模式（single）启动不改 videoId',
+    rolled4 === false && r.json.config.videoId === randId1, JSON.stringify({ rolled4, videoId: r.json.config.videoId }))
+
 } catch (e) {
   fail++
   console.log('  FAIL 测试本身抛异常：' + String((e && e.stack) || e))

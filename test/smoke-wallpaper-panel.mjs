@@ -207,7 +207,10 @@ const fetchStub = (url, init) => {
   if (u.includes('/chat-wallpaper/config')) {
     return reply({
       ok: true,
-      config: { banner: '', bannerOpacity: 0.12, veilLightA: 'rgba(253,250,254,.80)', veilDarkA: 'rgba(8,10,16,.74)' },
+      config: {
+        banner: '', bannerOpacity: 0.12, veilLightA: 'rgba(253,250,254,.80)', veilDarkA: 'rgba(8,10,16,.74)',
+        bgMode: MODEL.bgMode, videoMode: MODEL.videoMode, videoId: MODEL.selectedId, videoShuffleMinutes: MODEL.shuffleMinutes,
+      },
       image: null, imageOk: false,
       video: {
         enabled: MODEL.bgMode === 'video', mode: MODEL.videoMode, shuffleMinutes: MODEL.shuffleMinutes,
@@ -223,6 +226,7 @@ const fetchStub = (url, init) => {
 const confirmCalls = []
 let confirmReturn = true
 let captured = null
+const panelIntervals = []
 const sandbox = {
   window: {
     __ModuleLoader__: { load(o) { captured = o } },
@@ -242,8 +246,12 @@ const sandbox = {
   cancelAnimationFrame: () => {},
   setTimeout: (fn, ms) => { if ((ms || 0) <= 400) { try { fn() } catch (e) { /* 忽略 */ } } return 0 },
   clearTimeout: () => {},
-  setInterval: () => 1,
-  clearInterval: () => {},
+  setInterval: (fn, ms) => {
+    const rec = { fn, ms, cleared: false }
+    panelIntervals.push(rec)
+    return rec
+  },
+  clearInterval: (rec) => { if (rec) rec.cleared = true },
 }
 vm.createContext(sandbox)
 vm.runInContext(clientCode, sandbox, { filename: 'client.js' })
@@ -328,6 +336,40 @@ ok(!!setBody && setBody.videoId === ITEM_A.id && setBody.bgMode === 'video',
 ok(requests.slice(before).some((r) => r.url.includes('/chat-wallpaper/videos')), '使用后重新加载 /videos 列表')
 tree = renderPanel()
 ok(JSON.stringify(tree).includes('重播'), '使用后该条按钮变成「重播」')
+
+/* v2.16.20 (#15)：选随机轮换后保存间隔，立即按新间隔建定时器（不需要刷新/重挂） */
+const shuffleSel = findNode(tree, (n) =>
+  typeof n.type === 'function' && Array.isArray(n.props.options) &&
+  n.props.options.some((o) => o && o[0] === 'shuffle'))
+ok(!!shuffleSel, '「播放模式」下拉含「随机轮换」选项')
+if (shuffleSel) shuffleSel.props.onChange('shuffle')
+await flushP(); await flushP(); await flushP(); await flushP()
+tree = renderPanel()
+const minInput = findNode(tree, (n) => n.type === 'input' && n.props && n.props.type === 'number')
+ok(!!minInput, '随机轮换下出现轮换间隔输入框')
+if (minInput) minInput.props.onChange({ target: { value: '2' } })
+tree = renderPanel()
+const saveIntervalBtn = findNode(tree, (n) => n.type === 'button' && n.props.children === '保存间隔')
+ok(!!saveIntervalBtn, '有「保存间隔」按钮')
+const liveBeforeSave = panelIntervals.filter((t) => t.ms === 2 * 60000 && !t.cleared).length
+if (saveIntervalBtn) saveIntervalBtn.props.onClick()
+await flushP(); await flushP(); await flushP(); await flushP()
+const liveAfterSave = panelIntervals.filter((t) => t.ms === 2 * 60000 && !t.cleared)
+ok(liveAfterSave.length === 1 && liveAfterSave[0].ms === 2 * 60000,
+  '★ 保存间隔 2 分钟 → 立即建立 120000ms 定时器（无需刷新）', '之前 ' + liveBeforeSave + ' / 之后 ' + liveAfterSave.map((t) => t.ms).join(','))
+tree = renderPanel()
+/* 再改 3 分钟：旧的 2 分钟定时器被清掉，只留新的 3 分钟定时器 */
+const minInput2 = findNode(tree, (n) => n.type === 'input' && n.props && n.props.type === 'number')
+if (minInput2) minInput2.props.onChange({ target: { value: '3' } })
+tree = renderPanel()
+const saveIntervalBtn2 = findNode(tree, (n) => n.type === 'button' && n.props.children === '保存间隔')
+if (saveIntervalBtn2) saveIntervalBtn2.props.onClick()
+await flushP(); await flushP(); await flushP(); await flushP()
+const still2 = panelIntervals.filter((t) => t.ms === 2 * 60000 && !t.cleared).length
+const live3 = panelIntervals.filter((t) => t.ms === 3 * 60000 && !t.cleared)
+ok(still2 === 0 && live3.length === 1,
+  '★ 再保存为 3 分钟 → 旧定时器停掉，按新间隔重建', '旧 2 分钟仍活 ' + still2 + ' / 3 分钟 ' + live3.length)
+tree = renderPanel()
 
 /* 删除：confirm → POST /videos/delete */
 confirmCalls.length = 0

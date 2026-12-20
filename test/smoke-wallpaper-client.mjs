@@ -442,24 +442,52 @@ ok(live[0] && live[0].ms === 5 * 60000, '定时器间隔 = 5 分钟', live[0] &&
 mod.__startShuffle({ __videoOk: true, videoMode: 'shuffle', videoShuffleMinutes: 5 })
 ok(liveIntervals().length === 1, '重复 startShuffle → 旧定时器被停掉，仍只有 1 个')
 
-/* 定时器触发：fetch /config 拿新片 → 换 src */
-fetchImpl = (url) => {
-  if (String(url).includes('/chat-wallpaper/config')) {
+/* v2.16.20 (#15)：定时器触发真正换片 —— 取列表 → 排除当前 → POST /set 写回 → 换 src */
+let shuffleSetBody = null
+fetchImpl = (url, opts) => {
+  if (String(url).includes('/chat-wallpaper/videos')) {
     return Promise.resolve({
       json: () => Promise.resolve({
         ok: true,
-        video: { enabled: true, mode: 'shuffle', shuffleMinutes: 5, selectedId: '', count: 2, current: { id: '/loops/b.mp4', videoUrl: '/chat-wallpaper/video?id=%2Floops%2Fb.mp4' } },
+        items: [
+          { id: '/loops/a.mp4', title: 'a', videoUrl: '/chat-wallpaper/video?id=%2Floops%2Fa.mp4' },
+          { id: '/loops/b.mp4', title: 'b', videoUrl: '/chat-wallpaper/video?id=%2Floops%2Fb.mp4' },
+        ],
       }),
     })
+  }
+  if (String(url).includes('/chat-wallpaper/set')) {
+    shuffleSetBody = JSON.parse(opts.body)
+    return Promise.resolve({ json: () => Promise.resolve({ ok: true }) })
   }
   return Promise.reject(new Error('unexpected fetch ' + url))
 }
 const beforeSrc = byId('dsh-cw-video').src
 ;liveIntervals()[0].fn()
 await flush(); await flush(); await flush()
-ok(fetchCalls.some((c) => c.url.includes('/chat-wallpaper/config')), '★ 触发轮换 → fetch /chat-wallpaper/config 换片', fetchCalls.map((c) => c.url).join(','))
+ok(fetchCalls.some((c) => c.url.includes('/chat-wallpaper/videos')), '★ 触发轮换 → fetch /chat-wallpaper/videos 取列表', fetchCalls.map((c) => c.url).join(','))
+ok(!fetchCalls.some((c) => c.url.includes('/chat-wallpaper/config')), '轮换不再依赖 /config（旧方案 current 不变会卡住）')
+ok(shuffleSetBody && shuffleSetBody.videoId === '/loops/b.mp4', '★ 排除当前段后 POST /set 写回下一段 videoId', JSON.stringify(shuffleSetBody))
 const afterSrc = byId('dsh-cw-video').src
 ok(afterSrc !== beforeSrc && afterSrc.includes('%2Floops%2Fb.mp4'), '★ 新片 src 已换上', afterSrc)
+ok(byId('dsh-cw-video').getAttribute('data-id') === '/loops/b.mp4', 'data-id 已更新为新片')
+
+/* 只有一段视频：不空转、不重复 POST /set */
+const setCallsBefore = fetchCalls.filter((c) => c.url.includes('/chat-wallpaper/set')).length
+fetchImpl = (url) => {
+  if (String(url).includes('/chat-wallpaper/videos')) {
+    return Promise.resolve({
+      json: () => Promise.resolve({
+        ok: true,
+        items: [{ id: '/loops/b.mp4', title: 'b', videoUrl: '/chat-wallpaper/video?id=%2Floops%2Fb.mp4' }],
+      }),
+    })
+  }
+  return Promise.reject(new Error('unexpected fetch ' + url))
+}
+;liveIntervals()[0].fn()
+await flush(); await flush(); await flush()
+ok(fetchCalls.filter((c) => c.url.includes('/chat-wallpaper/set')).length === setCallsBefore, '★ 只剩一段视频 → 不重复 POST /set（不空转）')
 
 /* stopShuffle：清掉定时器 */
 const timerCount = liveIntervals().length
