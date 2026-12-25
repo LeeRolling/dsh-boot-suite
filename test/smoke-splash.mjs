@@ -140,12 +140,18 @@ function run(withSpeech, cfgOverride, template, jump, opts) {
     readyState: 'complete',
     head, body,
     documentElement: htmlEl,
+    /* 记录挂在 document 上的监听：首次手势解锁（pointerdown / keydown / touchstart）的回归用例要手动触发 */
+    _listeners: {},
     getElementById: (id) => (id === 'dsh-startup-root' ? root : null),
     createElement: (t) => makeEl(t),
     createElementNS: (_ns, t) => makeEl(t),
     querySelector: () => null,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn) { (this._listeners[type] || (this._listeners[type] = [])).push(fn) },
+    removeEventListener(type, fn) {
+      const l = this._listeners[type]
+      const i = l ? l.indexOf(fn) : -1
+      if (i >= 0) l.splice(i, 1)
+    },
   }
 
   /* v2.12.1 时间线测试要手动推进 rAF：opts.rafQueue=true 时把回调排队，
@@ -237,7 +243,7 @@ function run(withSpeech, cfgOverride, template, jump, opts) {
   } catch (e) {
     thrown = e
   }
-  return { windowStub, root, head, body, htmlEl, timers, thrown, markup: MARKUP, sandbox, spoken, rafQueue }
+  return { windowStub, root, head, body, htmlEl, timers, thrown, markup: MARKUP, sandbox, spoken, rafQueue, documentStub }
 }
 
 /* ── 开跑 ───────────────────────────────────────────────────────────────── */
@@ -546,6 +552,31 @@ console.log('\n[12] 交互与兜底：黑幕不挡鼠标、按键走捕获、启
     check('硬止损触发 → 解开 dsu-lock', !rr.htmlEl.classList.contains('dsu-lock'))
     check('硬止损触发 → 亮 FAILED 标记', rr.windowStub.__DSH_STARTUP_FAILED__ === true)
   }
+}
+
+console.log('\n[13] 首次手势解锁不预热 TTS（speechSynthesis.speak 会崩 DSH 桌面端主进程）')
+{
+  /* 回归：DSH 桌面端 0.3.0-rc.4（Electron 44 / Windows）上，首次真实点击或按键触发
+     voice.unlock() 里的 speechSynthesis.speak(' ') 预热，会让主进程空指针崩溃（0xC0000005），
+     应用静默退出。念白早已改走音色包素材，解锁只需要 resume() + audio.resume()。 */
+  const rr = run(true)
+  const speech = rr.windowStub.speechSynthesis
+  let resumed = 0
+  speech.resume = () => { resumed++ }
+  const fire = (type) => (rr.documentStub._listeners[type] || []).slice().forEach((fn) => {
+    try { fn({ type, key: 'Enter', preventDefault() {}, stopPropagation() {} }) } catch (e) { /* 其它监听与本用例无关 */ }
+  })
+  fire('pointerdown')
+  check('首次点击解锁后没有往 TTS 队列塞"预热空格"', rr.spoken.length === 0, 'spoken=' + rr.spoken.length)
+  check('解锁仍会 resume() 语音引擎（真有 TTS 行时不至于被手势策略卡住）', resumed >= 1, 'resume=' + resumed)
+  fire('pointerdown'); fire('keydown'); fire('touchstart')
+  check('重复手势不会补发预热（解锁幂等）', rr.spoken.length === 0, 'spoken=' + rr.spoken.length)
+
+  const src = fs.readFileSync(BUNDLE, 'utf8')
+  const unlockBody = ((/unlock: function \(\) \{([\s\S]*?)\n      \},/.exec(src) || ['', ''])[1])
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+  check('unlock() 源码里不再调用 speechSynthesis.speak',
+    unlockBody.length > 0 && !/speechSynthesis\.speak\s*\(/.test(unlockBody))
 }
 
 console.log('\n============================')
