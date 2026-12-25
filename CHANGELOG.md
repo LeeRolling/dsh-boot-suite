@@ -1,3 +1,9 @@
+## [2.16.21] — 2026-12-26
+
+- 修复（PR #16）：桌面端启动动画后第一次真实点击或按回车会闪退（0xC0000005）。移除 `voice.unlock()` 首次手势时的 `speechSynthesis.speak(' ')` TTS 预热调用，保留 `speechSynthesis.resume()` / `audio.resume()` 与待播行补播；v2.13.16 起念白走音色包素材，主流程不依赖 TTS，设置页试听路径不受影响。
+- 回归测试：`smoke-splash` 新增断言——解锁不创建预热 utterance、`speechSynthesis.resume()` 仍被调用、重复解锁幂等、解锁源码中不再出现 `speechSynthesis.speak`。
+- 版本 2.16.21，构建号 cw-87。
+
 ## [2.16.20] — 2026-12-21
 
 - 修复（Issue #15）：循环视频「随机轮换」不生效。轮换定时器到点后会主动从 /chat-wallpaper/videos 取列表、排除当前段后随机选下一段并写回配置，再切换画面；不再只读 /config 等待宿主改 videoId（点过「使用」后 videoId 已被锁定，旧逻辑永远不换）。至少两段时不会连续重复；只剩一段时不空转。
