@@ -270,6 +270,11 @@ ok(!css.includes('data-ds-dark-theme'), '不再依赖 DSH 的主题标记名（�
 ok(!css.includes('#dsh-chat-wallpaper'), '不再有旧视频层 #dsh-chat-wallpaper 的规则')
 ok(!css.includes('2147482990'), '旧全屏视频层的 z-index 已清掉')
 ok(!css.includes('undefined') && !css.includes('NaN'), '没有 undefined/NaN 泄漏')
+/* v2.16.22（#17）：全屏右侧栏只给 DockKit 宿主垫不透明底，不能透出会话文本 */
+ok(css.includes('html.dsh-cw-dark [data-sidebar-right-panel="fullscreen"] [data-dockkit-host="dock"],'), '全屏右侧栏：深色 appearance 命中 DockKit 宿主')
+ok(css.includes('html.dsh-cw-light [data-sidebar-right-panel="fullscreen"] [data-dockkit-empty] {'), '全屏右侧栏：浅色 appearance 也覆盖空态')
+ok(css.includes('background-color: rgb(21, 21, 23) !important;') && css.includes('background-color: rgb(255, 255, 255) !important;'), '全屏右侧栏：深浅外观各有一块不透明底')
+ok(!/\[data-sidebar-right-panel=["']fullscreen["']\]\s*\{/.test(css), '不给外层面板常驻底色（关闭后不能遮住会话）')
 
 /* 只有横幅：没有图/视频就不该生成底图层规则 */
 const cssBanner = mod.__buildCss({ ...base, banner: 'X' })

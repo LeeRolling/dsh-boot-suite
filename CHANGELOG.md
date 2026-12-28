@@ -1,3 +1,9 @@
+## [2.16.22] — 2026-12-29
+
+- 修复（Issue #17）：聊天壁纸/横幅开启后，右侧栏切到全屏（浮在会话上方）时会透出底部会话文字并叠在侧栏内容上。根因是 DockKit 宿主底色取自 `--dsw-alias-bg-base`，而壁纸模式把这个变量改成了 `transparent`。现在只给全屏模式下的 DockKit 宿主（`[data-dockkit-host="dock"]` / `[data-dockkit-empty]`）按深浅外观垫不透明底（深色 `rgb(21, 21, 23)`，浅色 `rgb(255, 255, 255)`）；不给外层面板常驻底色——关闭时 DockKit 宿主自带 `visibility: hidden` 与位移，不会出现关闭后会话被整块遮住的问题。普通停靠（push）保持透明，不挡壁纸。
+- 回归测试：`smoke-wallpaper-client` 新增断言——深浅外观的全屏右侧栏规则存在、只挂在 DockKit 宿主/空态上、外层面板没有常驻底色；`npm test` 本机全绿。
+- 版本 2.16.22，构建号 cw-88。
+
 ## [2.16.21] — 2026-12-26
 
 - 修复（PR #16）：桌面端启动动画后第一次真实点击或按回车会闪退（0xC0000005）。移除 `voice.unlock()` 首次手势时的 `speechSynthesis.speak(' ')` TTS 预热调用，保留 `speechSynthesis.resume()` / `audio.resume()` 与待播行补播；v2.13.16 起念白走音色包素材，主流程不依赖 TTS，设置页试听路径不受影响。
